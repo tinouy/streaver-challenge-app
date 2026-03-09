@@ -1,3 +1,10 @@
+# Builds the Docker image and pushes it to AWS ECR on every push to main.
+# The image is tagged with both the short commit SHA (for traceability) and "latest".
+#
+# Required GitHub secrets:
+#   - AWS_ACCESS_KEY_ID: IAM user access key with ECR push permissions
+#   - AWS_SECRET_ACCESS_KEY: corresponding secret key
+
 name: Build & Push to ECR
 
 on:
@@ -6,7 +13,7 @@ on:
 
 env:
   AWS_REGION: us-east-1
-  ECR_REPOSITORY: streaver-challenge
+  ECR_REPOSITORY: streaver-challenge  # Must match the ECR repo name created by bootstrap
 
 jobs:
   build-push:
@@ -15,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Authenticate with AWS using IAM access keys stored in GitHub secrets.
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -22,10 +30,14 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
+      # Get the ECR registry URL and docker login token.
       - name: Login to ECR
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
 
+      # Build with --platform linux/amd64 to ensure compatibility with ECS Fargate,
+      # even when building on ARM machines (like GitHub's future ARM runners).
+      # Two tags: short SHA for rollback/traceability, latest for convenience.
       - name: Build, tag, and push image
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
